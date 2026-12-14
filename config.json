@@ -1,0 +1,40 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "refresh_minutes": 5,
+  "retry_seconds": 60,
+  "day_start_min": 300,
+  "day_end_min": 1380,
+  "window": {
+    "lookback_minutes": 30,
+    "total_minutes": 150,
+    "row_minutes": 30
+  },
+  "lcrac": {
+    "base_url": "https://hnd-p-ols.spectrumng.net",
+    "site_id": 758,
+    "login_url": "/LCRAC/Login.aspx"
+  },
+  "shc": {
+    "base_url": "https://wac-lc.smarthealthclubs.com",
+    "fitness_center_id": 171,
+    "department": "Racquetball"
+  },
+  "courts": [
+    {"key": "t2",  "label": "Court 2",   "resource_id": 1},
+    {"key": "t3",  "label": "Court 3",   "resource_id": 92},
+    {"key": "t4",  "label": "Court 4",   "resource_id": 93},
+    {"key": "t5",  "label": "Court 5",   "resource_id": 94},
+    {"key": "t6",  "label": "Court 6",   "resource_id": 95},
+    {"key": "t8",  "label": "Court 8",   "resource_id": 96},
+    {"key": "t9",  "label": "Court 9",   "resource_id": 97},
+    {"key": "t10", "label": "Court 10",  "resource_id": 98}
+  ],
+  "machine_provider_ids": [121, 442],
+  "league_court_map": {
+    "F_2": "t2",
+    "E_2": "t3",
+    "D_2": "t4",
+    "C_2": "t5"
+  }
+}

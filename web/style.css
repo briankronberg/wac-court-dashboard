@@ -1,0 +1,302 @@
+/* WAC Lake Country court dashboard.
+   Look & feel follows thewac.com: near-black #141414 chrome + white/
+   #f8f8f8 content (dark/light/dark sandwich), neutral grays (no blue-gray),
+   Plus Jakarta Sans 800 headings (+0.5px tracking) over Inter 400 body,
+   100px pill buttons/chips and 6px panels, yellow #ffd009 reserved for
+   alerts, orange #f76a0c reserved for the single "now" accent. Font stacks
+   degrade to Segoe UI so the kiosk needs no CDN/webfont download. */
+:root {
+  --ink: #141414;      /* primary dark: chrome, footer, buttons */
+  --ink-2: #303030;    /* nav-level text on light */
+  --muted: #718096;    /* secondary/muted text */
+  --line: #d4d4d4;     /* hairlines, borders, grid rules */
+  --bg: #f8f8f8;       /* page background (neutral, not blue-gray) */
+  --card: #ffffff;
+  --yellow: #ffd009;   /* alert semantics ONLY */
+  --orange: #f76a0c;   /* the now-line ONLY */
+  --bad: #c53030;      /* form errors + the critical alert banner */
+  --grid-fs: 1;        /* table font scale - set by the Font Size control */
+  --font-head: "Plus Jakarta Sans", Inter, "Segoe UI", system-ui, sans-serif;
+  --font-body: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.hidden { display: none !important; }
+
+/* ---- alert strips (WAC announcement-bar language: dark bg, PJ 800 white,
+   letter-spacing 1px, yellow "!" icon prefix). Pseudo-element icons survive
+   the innerHTML rewrites app.js does to #banner. ---- */
+#conn-error, #banner { position: relative; }
+#conn-error::before, #banner::before {
+  content: "!";
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-right: 8px;
+  background: var(--yellow); color: var(--ink);
+  border-radius: 50%; font-weight: 800; font-size: 11px; line-height: 1;
+  vertical-align: -3px;
+}
+
+#conn-error {
+  background: var(--ink); color: #fff; text-align: center;
+  padding: 6px 12px;
+  font-family: var(--font-head);
+  font-size: 13px; font-weight: 800; letter-spacing: 1px;
+  flex: 0 0 auto;
+}
+
+/* ---- top bar: dark strip of the sandwich ---- */
+#topbar {
+  background: var(--ink);
+  color: #fff;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 18px;
+  flex: 0 0 auto;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand h1 {
+  font-family: var(--font-head);
+  font-size: 20px; line-height: 1.25; margin: 0;
+  font-weight: 800; letter-spacing: 0.5px;
+}
+.topbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.clock {
+  font-family: var(--font-head);
+  font-size: 22px; line-height: 1.2; font-weight: 800; letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons: 2px-bordered pills, uppercase, invert on hover, shadow-free
+   (WAC solid <-> outline pair). On the dark topbar the "solid" button is
+   white-filled; the ghost is transparent with a white edge. */
+#topbar button {
+  background: #fff; color: var(--ink);
+  border: 2px solid #fff; border-radius: 100px;
+  font-family: var(--font-body);
+  font-size: 12px; font-weight: 700; line-height: 1.2;
+  text-transform: uppercase; letter-spacing: normal;
+  padding: 7px 16px; cursor: pointer;
+}
+#topbar button:hover:not(:disabled) { background: var(--ink); color: #fff; }
+#topbar button:disabled { opacity: .55; cursor: default; }
+#topbar button.ghost { background: transparent; border: 2px solid #fff; color: #fff; }
+#topbar button.ghost:hover:not(:disabled) { background: #fff; color: var(--ink); }
+
+/* ---- error banner: WAC alert strip ---- */
+#banner {
+  /* Critical problems only (source down / data stale): red so it is
+     obvious on a rotated kiosk monitor. Yellow "!" icon = alert language. */
+  background: var(--bad); color: #fff;
+  padding: 10px 18px;
+  font-family: var(--font-head);
+  font-size: 14px; font-weight: 800; letter-spacing: 1px; line-height: 1.4;
+  flex: 0 0 auto;
+}
+
+main { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; padding: 14px 18px; }
+.view { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+
+/* ---- login ---- */
+#view-login { align-items: center; justify-content: center; }
+.card {
+  background: var(--card); border-radius: 6px; padding: 26px 30px;
+  box-shadow: 0 2px 13px rgba(0, 0, 0, .1);
+  width: min(480px, 92vw);
+}
+.card h2 {
+  font-family: var(--font-head);
+  margin: 0 0 6px; font-size: 24px; line-height: 1.3;
+  font-weight: 800; letter-spacing: 0.5px; color: #000;
+}
+.hint { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 14px; padding: 12px 14px; }
+legend {
+  font-family: var(--font-head);
+  font-weight: 800; letter-spacing: 0.5px; font-size: 13px; padding: 0 6px;
+}
+.dim { color: var(--muted); font-weight: 400; }
+label { display: block; font-size: 13px; font-weight: 600; margin: 8px 0 0; }
+input {
+  width: 100%; padding: 9px 10px; margin-top: 4px;
+  border: 1px solid var(--line); border-radius: 6px; font-size: 15px; font-family: inherit;
+}
+input:focus { outline: 2px solid var(--ink); border-color: var(--ink); }
+#btn-login {
+  width: 100%; background: var(--ink); color: #fff;
+  border: 2px solid var(--ink); border-radius: 100px;
+  padding: 10px 22px;
+  font-family: var(--font-body);
+  font-size: 14px; font-weight: 700; line-height: 1.2;
+  text-transform: uppercase; letter-spacing: normal;
+  cursor: pointer;
+}
+#btn-login:hover { background: #fff; color: var(--ink); }
+.error { color: var(--bad); font-size: 14px; font-weight: 600; margin: 10px 0 0; }
+
+/* ---- signing in ---- */
+#view-signin { align-items: center; justify-content: center; }
+.signin-card { text-align: center; width: min(420px, 92vw); }
+.spinner {
+  width: 42px; height: 42px; margin: 6px auto 14px;
+  border: 4px solid var(--line); border-top-color: var(--ink);
+  border-radius: 50%; animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- board: vertical time grid (10 court columns, 30-min rows) ---- */
+:root { --gutter-w: calc(76px * var(--grid-fs, 1)); --row-min-h: calc(44px * var(--grid-fs, 1)); }
+.view-controls { display: flex; align-items: center; gap: 6px; }
+.range-label {
+  font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap;
+  font-variant-numeric: tabular-nums; padding: 0 4px;
+}
+#grid-wrap {
+  flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0;
+  background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+  overflow: hidden;
+}
+#grid-head {
+  display: flex; flex: 0 0 auto; border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.head-gutter { flex: 0 0 var(--gutter-w); }
+.court-heads { flex: 1 1 auto; display: flex; min-width: 0; }
+.court-head {
+  flex: 1 1 0; min-width: 0; text-align: center;
+  font-family: var(--font-head);
+  font-weight: 800; letter-spacing: 0.5px; font-size: calc(15px * var(--grid-fs, 1)); line-height: 1.3;
+  color: var(--ink);
+  padding: 7px 2px; border-left: 1px solid var(--line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#grid-scroll { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+#grid-body {
+  display: flex; position: relative;
+  /* Rows scale WITH the font control: the body is a multiple of the
+     scroller, so 300% text sits in 300% rows (README: 'together'). */
+  height: calc(100% * var(--grid-fs, 1));
+  min-height: calc(var(--row-min-h) * 7); /* ~7 rows before inner scrolling */
+}
+.time-gutter { flex: 0 0 var(--gutter-w); position: relative; border-right: 1px solid var(--line); }
+.time-label {
+  position: absolute; right: 6px; transform: translateY(-50%);
+  font-size: calc(12px * var(--grid-fs, 1)); font-weight: 700; color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.time-label.first { transform: none; } /* avoid clipping at the top edge */
+.court-cols { flex: 1 1 auto; display: flex; min-width: 0; }
+.court-col {
+  flex: 1 1 0; min-width: 0; position: relative;
+  background-color: var(--card); border-left: 1px solid var(--line);
+}
+.cell-note {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); font-size: calc(12px * var(--grid-fs, 1)); font-style: italic; text-align: center; padding: 8px;
+}
+.now-overlay { position: absolute; inset: 0; pointer-events: none; }
+.now-shade {
+  position: absolute; left: var(--gutter-w); right: 0; top: 0;
+  background: rgba(113, 128, 150, .10);
+}
+.now-line {
+  /* the dashboard's single orange accent (brand pulse at "now") */
+  position: absolute; left: var(--gutter-w); right: 0; height: 2px;
+  margin-top: -1px; background: var(--orange);
+}
+.now-chip {
+  position: absolute; left: 0; width: var(--gutter-w); transform: translateY(-50%);
+  text-align: right; padding-right: 6px; background: var(--card);
+}
+.now-chip::after {
+  content: "now"; display: inline-block; background: var(--ink); color: #fff;
+  font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: 100px;
+  line-height: 1.3;
+}
+
+.block {
+  position: absolute; left: 3px; right: 3px;
+  border-radius: 6px; padding: 2px 5px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.block-member {
+  background: #c9c9c9; border: 1.5px solid #a9a9a9;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .06);
+}
+.block-league {
+  background: #dcdcdc; border: 1.5px solid var(--ink); border-left: 4px solid var(--ink);
+}
+.block-blocked {
+  background: #ececec; border: 1.5px solid #c9c9c9;
+}
+.open-slot {
+  position: absolute; left: 3px; right: 3px;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.open-slot span {
+  color: var(--muted); font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase; opacity: .8;
+  font-size: calc(11px * var(--grid-fs, 1));
+}
+.block-past { opacity: .55; }
+.block-names { font-size: calc(11px * var(--grid-fs, 1)); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.block-time { font-size: calc(10px * var(--grid-fs, 1)); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.block-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: auto; }
+.chip { font-size: calc(10px * var(--grid-fs, 1)); font-weight: 700; padding: 1px 6px; border-radius: 100px; line-height: 1.3; }
+.chip-league { background: var(--yellow); color: var(--ink); }
+.chip-machine { background: #fff; color: var(--ink); border: 1px solid var(--ink); }
+
+
+/* footer: dark strip closing the dark/light/dark sandwich (full-bleed) */
+footer {
+  flex: 0 0 auto; margin: 12px -18px -14px; padding: 9px 18px;
+  background: var(--ink); color: #d4d4d4;
+  font-family: var(--font-body);
+  font-size: 12px; font-weight: 400; line-height: 1.5; text-align: center;
+}
+
+/* ---- larger-display scaling (front-desk displays range from 1080p to 4K) ----
+   Baseline above targets ~1366x768. The front-desk monitor is 1920x1080 and
+   4K monitors are, so scale type, gutters and row heights up on wider
+   viewports. 1600px+ covers 1080p (1920) and 4K-at-150% (2560 CSS px);
+   2800px+ covers 4K at 100% scaling. */
+@media (min-width: 1600px) {
+  :root { --gutter-w: calc(88px * var(--grid-fs, 1)); --row-min-h: calc(50px * var(--grid-fs, 1)); }
+  #topbar { padding: 12px 22px; }
+  .brand h1 { font-size: 24px; }
+  .clock { font-size: 26px; }
+  #topbar button { font-size: 13px; padding: 8px 18px; }
+  .range-label { font-size: 13px; }
+  main { padding: 16px 22px; }
+  .court-head { font-size: calc(18px * var(--grid-fs, 1)); padding: 9px 4px; }
+  .time-label { font-size: calc(13.5px * var(--grid-fs, 1)); }
+  .block { padding: 4px 8px; gap: 2px; }
+  .block-names { font-size: calc(13px * var(--grid-fs, 1)); }
+  .block-time { font-size: calc(11.5px * var(--grid-fs, 1)); }
+  .chip { font-size: calc(11px * var(--grid-fs, 1)); }
+  footer { margin: 14px -22px -16px; padding: 10px 22px; font-size: 13px; }
+}
+@media (min-width: 2800px) {
+  :root { --gutter-w: calc(112px * var(--grid-fs, 1)); --row-min-h: calc(60px * var(--grid-fs, 1)); }
+  #topbar { padding: 16px 30px; }
+  .brand h1 { font-size: 30px; }
+  .clock { font-size: 34px; }
+  #topbar button { font-size: 15px; padding: 10px 22px; }
+  .range-label { font-size: 15px; }
+  main { padding: 20px 30px; }
+  .court-head { font-size: calc(22px * var(--grid-fs, 1)); padding: 11px 6px; }
+  .time-label { font-size: calc(16px * var(--grid-fs, 1)); }
+  .block { padding: 6px 10px; gap: 3px; }
+  .block-names { font-size: calc(16px * var(--grid-fs, 1)); }
+  .block-time { font-size: calc(13px * var(--grid-fs, 1)); }
+  .chip { font-size: calc(12px * var(--grid-fs, 1)); }
+  footer { margin: 16px -30px -20px; padding: 12px 30px; font-size: 15px; }
+}

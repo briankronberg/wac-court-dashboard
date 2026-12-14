@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WAC Lake Country — Court Dashboard</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <link rel="icon" href="/web/favicon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="/web/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
+</head>
+<body>
+  <div id="conn-error" class="hidden">Cannot reach the dashboard server — retrying...</div>
+
+  <header id="topbar">
+    <div class="brand">
+      <h1>Lake Country · Court Dashboard</h1>
+    </div>
+    <div id="topbar-actions" class="topbar-actions hidden">
+      <span id="clock" class="clock"></span>
+      <span id="view-controls" class="view-controls">
+        <button id="btn-earlier" type="button" class="ghost" title="Show the earlier hour">&#8593; Earlier</button>
+        <button id="btn-now" type="button" title="Jump back to the current time">Now</button>
+        <button id="btn-later" type="button" class="ghost" title="Show the later hour">&#8595; Later</button>
+        <span id="range-label" class="range-label"></span>
+      </span>
+      <span id="font-controls" class="view-controls">
+        <button id="btn-font-down" type="button" class="ghost" title="Smaller table text">&#8722;</button>
+        <span id="font-label" class="range-label" title="Table text size - the header is not affected">Font Size 100%</span>
+        <button id="btn-font-up" type="button" class="ghost" title="Larger table text">&#43;</button>
+      </span>
+      <button id="btn-refresh" type="button">&#10227; Refresh</button>
+      <button id="btn-logout" type="button" class="ghost">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- sign-in -->
+    <section id="view-login" class="view hidden">
+      <form id="login-form" class="card" autocomplete="off">
+        <h2>Sign in</h2>
+        <p class="hint">Credentials are held in server memory for the day and
+          re-entered each morning; your browser's password manager may offer to
+          save them (the club's call). League schedules are public — no
+          WAC+ login needed.</p>
+        <fieldset>
+          <legend>Club scheduler <span class="dim">(court bookings)</span></legend>
+          <label>Username
+            <input name="lcrac_user" autocomplete="username" required>
+          </label>
+          <label>Password
+            <input name="lcrac_pass" type="password" autocomplete="current-password" required>
+          </label>
+        </fieldset>
+        <button type="submit" id="btn-login">Sign in</button>
+        <p id="login-error" class="error hidden"></p>
+      </form>
+    </section>
+
+    <!-- signing in -->
+    <section id="view-signin" class="view hidden">
+      <div class="card signin-card">
+        <div class="spinner"></div>
+        <h2 id="signin-msg">Signing in...</h2>
+        <p class="hint">The club scheduler can be slow; this usually takes 10-30 seconds.</p>
+      </div>
+    </section>
+
+    <!-- board: vertical time grid, courts left-to-right, time top-to-bottom -->
+    <section id="view-board" class="view hidden">
+      <div id="grid-wrap">
+        <div id="grid-head">
+          <div class="head-gutter"></div>
+          <div id="court-heads" class="court-heads"></div>
+        </div>
+        <div id="grid-scroll">
+          <div id="grid-body">
+            <div id="time-gutter" class="time-gutter"></div>
+            <div id="court-cols" class="court-cols"></div>
+            <div id="now-overlay" class="now-overlay">
+              <div id="now-shade" class="now-shade"></div>
+              <div id="now-line" class="now-line"></div>
+              <div id="now-chip" class="now-chip"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer>Read-only display — bookings are made at the front desk or on the club
+        website. Data: club scheduler + WAC+ leagues.</footer>
+    </section>
+  </main>
+
+  <!-- Critical-problem banner: red, at the bottom, shown only when something
+       is actually broken (source down / data stale) - never routine data. -->
+  <div id="banner" class="hidden" role="alert"></div>
+
+  <script src="/web/app.js"></script>
+</body>
+</html>
