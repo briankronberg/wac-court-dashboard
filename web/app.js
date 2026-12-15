@@ -280,23 +280,28 @@ function renderBlock(b, vStart, vEnd, pct) {
   return el;
 }
 
+/* Banner policy: critical problems only. A source blip is NOT critical - the
+   server retries every minute and recovers on its own, so transient errors
+   stay out of the banner. The board counts as broken only when its data has
+   gone stale (no good refresh for STALE_MIN minutes); that is when whoever
+   is watching the screen needs to know. The failing source(s), if any, are
+   listed under the staleness notice so the front desk can report them. */
+const STALE_MIN = 15;
 function renderErrors(errors, data) {
   const el = $("#banner");
-  const msgs = [];
-  if (errors.lcrac) msgs.push("Club scheduler: " + errors.lcrac);
-  if (errors.shc) msgs.push("WAC+ leagues: " + errors.shc);
-  if (errors.board) msgs.push("Dashboard: " + errors.board);
-  // Stale guard: last good data older than 10 min means the retry loop is
-  // not recovering - tell whoever is watching, not just the log.
+  let ageMin = null;
   if (data && data.last_refresh) {
     const p = String(data.last_refresh).split(":").map(Number);
-    const ageMin = (Date.now() - new Date().setHours(p[0] || 0, p[1] || 0, p[2] || 0)) / 60000;
-    if (ageMin > 10) {
-      msgs.push("Board data is stale (last good update " + data.last_refresh +
-        "); the server is retrying every minute.");
+    if (!p.some(isNaN)) {
+      ageMin = (Date.now() - new Date().setHours(p[0] || 0, p[1] || 0, p[2] || 0)) / 60000;
     }
   }
-  if (msgs.length) {
+  if (ageMin != null && ageMin > STALE_MIN) {
+    const msgs = ["Board data is stale (last good update " + data.last_refresh +
+      "); the server is retrying every minute."];
+    if (errors.lcrac) msgs.push("Club scheduler: " + errors.lcrac);
+    if (errors.shc) msgs.push("WAC+ leagues: " + errors.shc);
+    if (errors.board) msgs.push("Dashboard: " + errors.board);
     el.classList.remove("hidden");
     el.innerHTML = msgs.map(escapeHtml).join("<br>");
   } else {

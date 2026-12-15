@@ -94,8 +94,9 @@
     </section>
   </main>
 
-  <!-- Critical-problem banner: red, at the bottom, shown only when something
-       is actually broken (source down / data stale) - never routine data. -->
+  <!-- Critical-problem banner: red, at the bottom, shown ONLY when the board
+       data is stale (> 15 min without a good refresh) - never for routine
+       source blips, which the server retries every minute on its own. -->
   <div id="banner" class="hidden" role="alert"></div>
 
   <script src="/web/app.js"></script>
