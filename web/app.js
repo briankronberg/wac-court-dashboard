@@ -3,7 +3,8 @@
 /* WAC Lake Country court dashboard - front end.
    Talks only to the local server (/api/*). The server returns ALL of today's
    blocks (member + league) for the full club day; this client owns the
-   visible view window (default: now-30m .. now+150m) and renders a vertical
+   visible view window (default: now-30m .. now+150m, adjustable 1-6 h on
+   screen) and renders a vertical
    time grid - one column per court (left to right, config order), time
    flowing top to bottom in 30-minute rows. Earlier/Now/Later buttons shift
    the window client-side; scrolling never refetches. */
@@ -70,6 +71,35 @@ function fsApply(v) {
   if (up) up.disabled = v >= FS_MAX;
 }
 
+/* ---- view-length control ----
+   How much of the day the table shows: 1-6 hours in 30-minute steps (on top
+   of the 30-minute lookback). Persisted in localStorage like the font size;
+   until the user picks one, the server's view_defaults.total_minutes applies. */
+const VL_MIN = 60, VL_MAX = 360, VL_STEP = 30;
+function viewTotal(board) {
+  let v = null;
+  try { v = parseInt(localStorage.getItem("wacDashViewMin"), 10); } catch (e) { /* private mode */ }
+  if (!isNaN(v)) return Math.min(VL_MAX, Math.max(VL_MIN, Math.round(v / VL_STEP) * VL_STEP));
+  return vd(board).total;
+}
+function viewLenLabel(min) {
+  const h = min / 60;
+  return "View " + (h % 1 === 0 ? h : h.toFixed(1)) + " h";
+}
+function viewLenUi(board) {
+  const v = viewTotal(board);
+  const lab = $("#viewlen-label");
+  if (lab) lab.textContent = viewLenLabel(v);
+  const dn = $("#btn-view-down"), up = $("#btn-view-up");
+  if (dn) dn.disabled = v <= VL_MIN;
+  if (up) up.disabled = v >= VL_MAX;
+}
+function viewLenApply(min) {
+  const v = Math.min(VL_MAX, Math.max(VL_MIN, Math.round(min / VL_STEP) * VL_STEP));
+  try { localStorage.setItem("wacDashViewMin", String(v)); } catch (e) { /* ignore */ }
+  if (lastBoard) { viewLenUi(lastBoard); renderBoard(lastBoard); }
+}
+
 /* ---- views ---- */
 
 function show(viewName) {
@@ -97,8 +127,7 @@ function vd(board) {
 }
 
 function viewHeight(board) {
-  const d = vd(board);
-  return d.lookback + d.total;
+  return vd(board).lookback + viewTotal(board);
 }
 
 function clampStart(start, board) {
@@ -115,6 +144,7 @@ function defaultStart(board) {
 /* ---- board rendering ---- */
 
 function renderBoard(data) {
+  viewLenUi(data);
   const d = vd(data);
   const vh = viewHeight(data);
   const rowMin = d.row;
@@ -401,6 +431,9 @@ function init() {
   fsApply(fsCurrent());
   $("#btn-font-down").addEventListener("click", () => fsApply(fsCurrent() - FS_STEP));
   $("#btn-font-up").addEventListener("click", () => fsApply(fsCurrent() + FS_STEP));
+
+  $("#btn-view-down").addEventListener("click", () => viewLenApply(viewTotal(lastBoard || {}) - VL_STEP));
+  $("#btn-view-up").addEventListener("click", () => viewLenApply(viewTotal(lastBoard || {}) + VL_STEP));
 
   $("#btn-refresh").addEventListener("click", async () => {
     const btn = $("#btn-refresh");

@@ -13,6 +13,7 @@ league matches on one screen, updated automatically through the day.
 - A current-time line, with scroll back and forth through the day
 - Updates every 5 minutes, plus a manual Refresh button
 - Table font size adjustable from 80% to 300% for viewing distance
+- View length adjustable from 1 to 6 hours; the choice is remembered
 - Read-only by design — it never books, cancels or changes anything
 - Runs entirely on the front-desk machine; sign-in credentials are held in
   memory only and never written to disk

@@ -418,7 +418,7 @@ def handle_logout() -> None:
 # ---------------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WACCourtDash/1.0"
+    server_version = "WACCourtDash/1.1"
 
     def _send(self, code: int, ctype: str, body: bytes) -> None:
         self.send_response(code)
