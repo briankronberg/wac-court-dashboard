@@ -52,8 +52,10 @@ function escapeHtml(s) {
 /* ---- grid font-size control ----
    Scales the TABLE text only (court heads, time gutter, blocks, chips,
    "Open"/"Blocked" labels) via the --grid-fs custom property; the topbar
-   header is deliberately untouched. Persisted in localStorage (a display
-   preference, not a credential). */
+   header is deliberately untouched. Grid geometry is font-independent -
+   the body is exactly the scroller and rows are percentage bands - so the
+   board always fits the screen and scrollbars never appear. Persisted in
+   localStorage (a display preference, not a credential). */
 const FS_MIN = 0.8, FS_MAX = 3.0, FS_STEP = 0.1;
 function fsCurrent() {
   let v = 1;

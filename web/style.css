@@ -152,7 +152,7 @@ input:focus { outline: 2px solid var(--ink); border-color: var(--ink); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- board: vertical time grid (10 court columns, 30-min rows) ---- */
-:root { --gutter-w: calc(76px * var(--grid-fs, 1)); --row-min-h: calc(44px * var(--grid-fs, 1)); }
+:root { --gutter-w: calc(76px * var(--grid-fs, 1)); }
 .view-controls { display: flex; align-items: center; gap: 6px; }
 .range-label {
   font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap;
@@ -177,18 +177,18 @@ input:focus { outline: 2px solid var(--ink); border-color: var(--ink); }
   padding: 7px 2px; border-left: 1px solid var(--line);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#grid-scroll { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+#grid-scroll { flex: 1 1 auto; overflow: hidden; min-height: 0; }
 #grid-body {
   display: flex; position: relative;
-  /* Rows scale WITH the font control: the body is a multiple of the
-     scroller, so 300% text sits in 300% rows (README: 'together'). */
-  height: calc(100% * var(--grid-fs, 1));
-  min-height: calc(var(--row-min-h) * 7); /* ~7 rows before inner scrolling */
+  /* The body is EXACTLY the scroller and rows are percentage bands of it,
+     so the grid always fits the viewport - scrollbars never appear at any
+     font size. The Font Size control grows TEXT only, never geometry. */
+  height: 100%;
 }
 .time-gutter { flex: 0 0 var(--gutter-w); position: relative; border-right: 1px solid var(--line); }
 .time-label {
   position: absolute; right: 6px; transform: translateY(-50%);
-  font-size: calc(12px * var(--grid-fs, 1)); font-weight: 700; color: var(--muted);
+  font-size: calc(14px * var(--grid-fs, 1)); font-weight: 700; color: var(--muted);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .time-label.first { transform: none; } /* avoid clipping at the top edge */
@@ -244,13 +244,13 @@ input:focus { outline: 2px solid var(--ink); border-color: var(--ink); }
 .open-slot span {
   color: var(--muted); font-weight: 600; letter-spacing: 1px;
   text-transform: uppercase; opacity: .8;
-  font-size: calc(11px * var(--grid-fs, 1));
+  font-size: calc(12px * var(--grid-fs, 1));
 }
 .block-past { opacity: .55; }
-.block-names { font-size: calc(11px * var(--grid-fs, 1)); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
-.block-time { font-size: calc(10px * var(--grid-fs, 1)); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.block-names { font-size: calc(13px * var(--grid-fs, 1)); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.block-time { font-size: calc(12px * var(--grid-fs, 1)); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .block-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: auto; }
-.chip { font-size: calc(10px * var(--grid-fs, 1)); font-weight: 700; padding: 1px 6px; border-radius: 100px; line-height: 1.3; }
+.chip { font-size: calc(11px * var(--grid-fs, 1)); font-weight: 700; padding: 1px 6px; border-radius: 100px; line-height: 1.3; }
 .chip-league { background: var(--yellow); color: var(--ink); }
 .chip-machine { background: #fff; color: var(--ink); border: 1px solid var(--ink); }
 
@@ -269,7 +269,7 @@ footer {
    viewports. 1600px+ covers 1080p (1920) and 4K-at-150% (2560 CSS px);
    2800px+ covers 4K at 100% scaling. */
 @media (min-width: 1600px) {
-  :root { --gutter-w: calc(88px * var(--grid-fs, 1)); --row-min-h: calc(50px * var(--grid-fs, 1)); }
+  :root { --gutter-w: calc(88px * var(--grid-fs, 1)); }
   #topbar { padding: 12px 22px; }
   .brand h1 { font-size: 24px; }
   .clock { font-size: 26px; }
@@ -277,15 +277,15 @@ footer {
   .range-label { font-size: 13px; }
   main { padding: 16px 22px; }
   .court-head { font-size: calc(18px * var(--grid-fs, 1)); padding: 9px 4px; }
-  .time-label { font-size: calc(13.5px * var(--grid-fs, 1)); }
+  .time-label { font-size: calc(16px * var(--grid-fs, 1)); }
   .block { padding: 4px 8px; gap: 2px; }
-  .block-names { font-size: calc(13px * var(--grid-fs, 1)); }
-  .block-time { font-size: calc(11.5px * var(--grid-fs, 1)); }
-  .chip { font-size: calc(11px * var(--grid-fs, 1)); }
+  .block-names { font-size: calc(15px * var(--grid-fs, 1)); }
+  .block-time { font-size: calc(13.5px * var(--grid-fs, 1)); }
+  .chip { font-size: calc(12px * var(--grid-fs, 1)); }
   footer { margin: 14px -22px -16px; padding: 10px 22px; font-size: 13px; }
 }
 @media (min-width: 2800px) {
-  :root { --gutter-w: calc(112px * var(--grid-fs, 1)); --row-min-h: calc(60px * var(--grid-fs, 1)); }
+  :root { --gutter-w: calc(112px * var(--grid-fs, 1)); }
   #topbar { padding: 16px 30px; }
   .brand h1 { font-size: 30px; }
   .clock { font-size: 34px; }
@@ -293,10 +293,10 @@ footer {
   .range-label { font-size: 15px; }
   main { padding: 20px 30px; }
   .court-head { font-size: calc(22px * var(--grid-fs, 1)); padding: 11px 6px; }
-  .time-label { font-size: calc(16px * var(--grid-fs, 1)); }
+  .time-label { font-size: calc(19px * var(--grid-fs, 1)); }
   .block { padding: 6px 10px; gap: 3px; }
-  .block-names { font-size: calc(16px * var(--grid-fs, 1)); }
-  .block-time { font-size: calc(13px * var(--grid-fs, 1)); }
-  .chip { font-size: calc(12px * var(--grid-fs, 1)); }
+  .block-names { font-size: calc(18px * var(--grid-fs, 1)); }
+  .block-time { font-size: calc(15px * var(--grid-fs, 1)); }
+  .chip { font-size: calc(13px * var(--grid-fs, 1)); }
   footer { margin: 16px -30px -20px; padding: 12px 30px; font-size: 15px; }
 }
