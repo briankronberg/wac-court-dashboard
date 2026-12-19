@@ -1,16 +1,12 @@
-"""WAC+ (Smart Health Clubs) league client for the WAC front-desk dashboard.
+"""Read-only client for the WAC+ league feed.
 
-Plain HTTPS/JSON - no browser needed. The client walks the club's league
-feed (competitions -> cohorts -> sessions -> pairings) and is READ-ONLY:
-only GETs, never any mutations.
+Plain HTTPS/JSON, no browser, no login: it walks the feed (competitions ->
+cohorts -> sessions -> pairings) with GETs only - never any mutations. The
+dashboard needs no league credentials and stores nothing.
 
-No login is required: the whole chain works with the club app's public key,
-so the dashboard needs no WAC+ credentials and stores nothing.
-
-Notes that matter:
-  * Session datetimes are Central time with a misleading "Z" suffix; they
-    are parsed as Central local.
-  * A full day's refresh is well inside the 5-minute refresh budget.
+Input contract: session datetimes arrive as '<date>T20:00:00.000Z' but are
+Central local time with a misleading "Z" suffix; they are parsed as
+Central-local.
 """
 from __future__ import annotations
 
@@ -21,14 +17,13 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime
 
-# Public app key from the club's own web app bundle - not a secret; the
-# server rejects every request without it. Kept plainly in source: it is
-# public, and base64 would obfuscate nothing.
+# Public app key embedded in the club's own web app; the API requires it
+# on every request. Not a secret.
 _BASIC = ("Basic " + base64.b64encode(("SHC" + ":" + "abcd1234").encode("ascii")).decode("ascii"))
 
 
 class LeagueError(Exception):
-    """Sign-in / API failure. Messages are safe to show."""
+    """API failure. Messages are safe to show."""
 
 
 def _parse_local(dt_str) -> datetime | None:
@@ -121,7 +116,7 @@ class ShcClient:
                     yield c
 
     def fetch_day(self, day: date | None = None):
-        """All league matches for `day` (default: now), with pairings + courts."""
+        """All league matches for `day` (default: today), with pairings + courts."""
         day = day or date.today()
         fc = self.cfg["fitness_center_id"]
         dept = self.cfg["department"]
@@ -165,7 +160,7 @@ class ShcClient:
                                 dur = ev.get("Duration")
                         except LeagueError as e:
                             self.log(f"WAC+: event {cal} detail failed ({e})")
-                        time.sleep(0.15)  # polite pacing (skill guidance)
+                        time.sleep(0.15)  # polite pacing
                     start_min = _mins(start)
                     end_min = _mins(end)
                     if end_min is None and start_min is not None:

@@ -1,15 +1,13 @@
 "use strict";
 
 /* WAC Lake Country court dashboard - front end.
-   Talks only to the local server (/api/*). The server returns ALL of today's
-   blocks (member + league) for the full club day; this client owns the
-   visible view window (default: now-30m .. now+150m, adjustable 1-6 h on
-   screen) and renders a vertical
-   time grid - one column per court (left to right, config order), time
-   flowing top to bottom in 30-minute rows. Earlier/Now/Later buttons shift
-   the window client-side; scrolling never refetches. A day-navigation
-   control (prev/next) moves the grid one day at a time; Now returns to
-   today's date and time. */
+   Talks only to the local server (/api/*). The server returns ALL of a
+   day's blocks (member + league); this client owns the visible view window
+   (default: now-30m .. now+150m, adjustable 1-6 h on screen), the day shown
+   (default: today; prev/next step one day at a time; Now returns to today),
+   and renders a vertical time grid - one column per court (left to right,
+   config order), time flowing top to bottom in 30-minute rows. Earlier /
+   Now / Later shift the window client-side; scrolling never refetches. */
 
 const $ = (sel) => document.querySelector(sel);
 

@@ -1,9 +1,5 @@
-/* WAC Lake Country court dashboard.
-   Look & feel follows thewac.com: near-black #141414 chrome + white/
-   #f8f8f8 content (dark/light/dark sandwich), neutral grays (no blue-gray),
-   Plus Jakarta Sans 800 headings (+0.5px tracking) over Inter 400 body,
-   100px pill buttons/chips and 6px panels, yellow #ffd009 reserved for
-   alerts, orange #f76a0c reserved for the single "now" accent. Font stacks
+/* WAC Lake Country court dashboard - styles.
+   Palette roles are documented at the :root variables below; font stacks
    degrade to Segoe UI so the kiosk needs no CDN/webfont download. */
 :root {
   --ink: #141414;      /* primary dark: chrome, footer, buttons */
@@ -32,8 +28,7 @@ body {
 }
 .hidden { display: none !important; }
 
-/* ---- alert strips (WAC announcement-bar language: dark bg, PJ 800 white,
-   letter-spacing 1px, yellow "!" icon prefix). Pseudo-element icons survive
+/* ---- alert strips: yellow "!" icon prefix. Pseudo-element icons survive
    the innerHTML rewrites app.js does to #banner. ---- */
 #conn-error, #banner { position: relative; }
 #conn-error::before, #banner::before {
@@ -76,9 +71,9 @@ body {
 /* the date half of the clock: smaller + softer so the topbar stays one line */
 .clock .clock-date { font-size: .62em; font-weight: 700; color: #b9c6d2; }
 
-/* Buttons: 2px-bordered pills, uppercase, invert on hover, shadow-free
-   (WAC solid <-> outline pair). On the dark topbar the "solid" button is
-   white-filled; the ghost is transparent with a white edge. */
+/* Buttons: 2px-bordered pills, uppercase, invert on hover, shadow-free.
+   On the dark topbar #topbar button is white-filled; .ghost is transparent
+   with a white edge. */
 #topbar button {
   background: #fff; color: var(--ink);
   border: 2px solid #fff; border-radius: 100px;
@@ -92,10 +87,10 @@ body {
 #topbar button.ghost { background: transparent; border: 2px solid #fff; color: #fff; }
 #topbar button.ghost:hover:not(:disabled) { background: #fff; color: var(--ink); }
 
-/* ---- error banner: WAC alert strip ---- */
+/* ---- critical-problem banner ---- */
 #banner {
-  /* Critical problems only (source down / data stale): red so it is
-     obvious on a rotated kiosk monitor. Yellow "!" icon = alert language. */
+  /* Shown only for critical problems (data stale): red so it is obvious on
+     a rotated kiosk monitor. The yellow "!" icon marks alerts. */
   background: var(--bad); color: #fff;
   padding: 10px 18px;
   font-family: var(--font-head);
@@ -153,7 +148,8 @@ input:focus { outline: 2px solid var(--ink); border-color: var(--ink); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---- board: vertical time grid (10 court columns, 30-min rows) ---- */
+/* ---- board: vertical time grid (one column per configured court,
+   30-min rows) ---- */
 :root { --gutter-w: calc(76px * var(--grid-fs, 1)); }
 .view-controls { display: flex; align-items: center; gap: 6px; }
 .range-label {
@@ -210,7 +206,7 @@ input:focus { outline: 2px solid var(--ink); border-color: var(--ink); }
   background: rgba(113, 128, 150, .10);
 }
 .now-line {
-  /* the dashboard's single orange accent (brand pulse at "now") */
+  /* the single orange accent: the now-line */
   position: absolute; left: var(--gutter-w); right: 0; height: 2px;
   margin-top: -1px; background: var(--orange);
 }
@@ -273,7 +269,7 @@ input:focus { outline: 2px solid var(--ink); border-color: var(--ink); }
 .chip-machine { background: #fff; color: var(--ink); border: 1px solid var(--ink); }
 
 
-/* footer: dark strip closing the dark/light/dark sandwich (full-bleed) */
+/* footer: full-bleed dark strip */
 footer {
   flex: 0 0 auto; margin: 12px -18px -14px; padding: 9px 18px;
   background: var(--ink); color: #d4d4d4;

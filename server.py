@@ -1,27 +1,21 @@
 """WAC front-desk court dashboard - local server.
 
 Serves the dashboard page and keeps it fed from two READ-ONLY sources:
+the club scheduler (club.py) and the league feed (leagues.py).
 
-  * the club's Spectrum LCRAC scheduler (club.py - a real browser, because
-    the site sits behind Cloudflare), and
-  * the WAC+ (SHC) league API (leagues.py - plain HTTPS/JSON).
+Inputs: config.json (see load_cfg); sign-in credentials entered on the
+page. Outputs: JSON at /api/status and /api/board?date=YYYY-MM-DD, and
+the page assets under /web/.
 
-Credentials are entered on the page, held in server memory only, and wiped
-on sign-out or server stop. Nothing credential-related is ever written to
-disk. The server binds to 127.0.0.1 by default: it is meant to run on the
-front-desk machine itself, with a kiosk browser pointed at it.
-
-Resilience: credentials stay in memory for the day and a club-session
-expiry re-logins automatically; a source failure keeps the last good board
-on screen (red banner) and retries every minute instead of the normal
-5-minute cadence.
-
-The board payload carries ALL of a day's blocks (member + league) for the
-full club day, in config court order, plus day_start_min / day_end_min and
-the day's date. The client owns the visible view window and the day it
-shows: today by default, with a day-navigation control moving one day at
-a time (past days are cached and immutable; future days refetch at most
-every 15 minutes). Port can be overridden with the WAC_DASH_PORT env var.
+Assertions:
+  * Credentials live in server memory only: never written to disk, never
+    logged, wiped on sign-out or server stop.
+  * Both sources are read-only; nothing is ever booked, cancelled or
+    changed.
+  * A source failure keeps the last good board on screen and retries every
+    retry_seconds instead of the normal refresh_minutes cadence.
+  * Binds to 127.0.0.1 by default: the dashboard runs on the front-desk
+    machine itself, with a kiosk browser pointed at it.
 """
 from __future__ import annotations
 
@@ -45,6 +39,10 @@ from names import NameCache  # noqa: E402
 
 
 def load_cfg() -> dict:
+    """config.json inputs: host, port, refresh_minutes, retry_seconds,
+    day_start_min / day_end_min (minutes from midnight), window
+    {lookback,total,row}_minutes, courts[{key,label,resource_id}],
+    machine_provider_ids, league_court_map {layout_code: court_key}."""
     with open(os.path.join(HERE, "config.json"), encoding="utf-8") as f:
         return json.load(f)
 
@@ -152,8 +150,8 @@ def _machine_overlap(frm: int, to: int, intervals) -> bool:
 
 def mk_block(kind: str, start, end, names: str, league=None,
              machine: bool = False) -> dict:
-    """One board block. The shape lives here so the call sites below cannot
-    drift apart (kind/start/end/names/league/machine travel together)."""
+    """One board block: kind/start/end/names/league/machine always travel
+    together."""
     return {"kind": kind, "start": start, "end": end, "names": names,
             "league": league, "machine": machine}
 
@@ -204,16 +202,15 @@ def build_board(day, bookings, machine_intervals, league_matches,
     for m in league_matches:
         key = cmap.get(m.get("court_code"))
         if not key or key not in cells:
-            continue  # unconfirmed court codes are never rendered (README)
+            continue  # unmapped court codes are never rendered
         cells[key]["blocks"].append(mk_block(
             "league", m.get("start_min"), m.get("end_min"),
             truncate_pairwise(m.get("desc") or ""), league=m.get("league")))
 
     # Blocked minutes: unavailable with no member booking and no league
-    # match (lessons, programs, maintenance). The scheduler exposes no
-    # reason, so these blocks just say "Blocked". Clamped to the court's
-    # operating window (first..last available minute); slivers under 20 min
-    # (setup/teardown around a booking) are dropped.
+    # match. The source gives no reason, so these blocks read "Blocked".
+    # Clamped to the court's operating window (first..last available
+    # minute); segments under 20 min are dropped.
     for a in availability or []:
         key = by_res.get(a.get("resource_id"))
         if not key or key not in cells:
@@ -274,8 +271,7 @@ def build_board(day, bookings, machine_intervals, league_matches,
     }
 
 
-RANGE_DAYS = 365          # day-navigation bounds (the scheduler API itself
-                          # accepts dates years in both directions)
+RANGE_DAYS = 365          # day-navigation bounds: +/-365 days from today
 NON_TODAY_TTL = 15 * 60   # seconds; non-today boards refetch at most this often
 
 
@@ -292,8 +288,8 @@ def _entry(iso: str) -> dict:
 
 
 def _mirror_today(iso: str, entry: dict) -> None:
-    """Keep the legacy STATE.board/errors/last_refresh in sync with today's
-    entry (they feed /api/status and the refresh loop's fast-retry check)."""
+    """Mirror today's entry into STATE.board/errors/last_refresh;
+    /api/status and the fast-retry check read those."""
     if iso == today_iso():
         STATE.board = entry["board"]
         STATE.errors = dict(entry["errors"])
@@ -301,8 +297,9 @@ def _mirror_today(iso: str, entry: dict) -> None:
 
 
 def _fetch_day(day):
-    """Pull one day from both sources. Returns (data, errors); a failed
-    source yields its error message, the other's data still counts."""
+    """Pull one day from both sources. Returns (bookings, machines,
+    availability, matches, errors); a failed source contributes its error
+    message and empty data."""
     errors = {}
     bookings, machines, availability, matches = [], [], [], []
     if STATE.club:
@@ -432,7 +429,7 @@ def _login_worker(creds: dict) -> None:
         with STATE.lock:
             STATE.club = sess
 
-        # League data needs no credentials (public app key - see leagues.py).
+        # The league client needs no credentials.
         try:
             STATE.shc = leagues.ShcClient(CFG, log=logmsg)
         except Exception as e:
@@ -455,8 +452,8 @@ def _login_worker(creds: dict) -> None:
             STATE.phase = "error"
             STATE.message = str(e) + (
                 "" if rejected else " - retrying automatically every minute.")
-            # Network-ish failures retry with the cached credentials; a
-            # rejected password needs a human, so nothing is cached for it.
+            # Network failures retry with the cached credentials; a
+            # rejected password needs a human and is never auto-retried.
             STATE.pending_creds = None if rejected else creds
         sess = STATE.club
         STATE.club = STATE.shc = None
@@ -625,8 +622,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     host = CFG.get("host", "127.0.0.1")
-    # Env override lets a second instance be tested without touching the
-    # running dev instance (e.g. WAC_DASH_PORT=8766).
+    # WAC_DASH_PORT overrides the config port (e.g. for a second instance).
     port = int(os.environ.get("WAC_DASH_PORT") or CFG.get("port", 8765))
     srv = ThreadingHTTPServer((host, port), Handler)
     threading.Thread(target=refresh_loop, daemon=True).start()

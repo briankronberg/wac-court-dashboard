@@ -1,13 +1,13 @@
-"""LCRAC (Spectrum) client for the WAC front-desk court dashboard.
+"""Read-only client for the club scheduler: court bookings, ball-machine
+intervals, per-minute availability, and the member directory (full names).
 
-The club's scheduler is an ASP.NET site that blocks plain HTTP clients,
-so every API call is made from inside a real browser page via Playwright.
+The site rejects non-browser clients, so every API call runs inside a real
+browser session (Playwright).
 
-READ-ONLY: it only reads availability and member-directory data; it never
-books, cancels or changes anything.
-
-Credentials live in memory for the lifetime of the session only - never on
-disk, never in logs.
+Assertions:
+  * READ-ONLY: it only reads; it never books, cancels or changes anything.
+  * Credentials live in memory for the session only - never on disk, never
+    in logs.
 """
 from __future__ import annotations
 
@@ -23,15 +23,15 @@ LOGIN_PASS = "#ctl00_pageContentHolder_loginControl_Password"
 LOGIN_BTN = "#ctl00_pageContentHolder_loginControl_Login"
 
 # The site fires confirm()/alert() dialogs that freeze headless pages if
-# nothing handles them (documented pitfall in the wac-court-booking skill).
+# nothing handles them.
 SHIM = """
 window.confirm = function () { return true; };
 window.alert = function (m) { (window.__alerts = window.__alerts || []).push(String(m)); };
 window.prompt = function () { return 'yes'; };
 """
 
-# In-page fetch against the OLS web service: same-origin, so the session
-# cookies ride along and Cloudflare sees a normal browser request.
+# In-page fetch against the scheduler web service: same-origin, so the
+# session cookies apply automatically.
 API_JS = """
 async ([op, body]) => {
   const r = await fetch('/LCRAC/Library/OlsService.asmx/' + op, {
@@ -102,9 +102,7 @@ class ClubSession:
         try:
             self._browser = await self._pw.chromium.launch(headless=True, channel="msedge")
         except Exception:
-            # No system Edge (or channel rejected): fall back to a bundled
-            # Chromium if one was installed (setup.ps1 does this only when
-            # Edge is missing).
+            # No system Edge: fall back to a bundled Chromium if installed.
             self._browser = await self._pw.chromium.launch(headless=True)
         self._ctx = await self._browser.new_context(viewport={"width": 1600, "height": 1000})
         await self._ctx.add_init_script(SHIM)
@@ -136,8 +134,8 @@ class ClubSession:
                 self.log("club scheduler: signed in")
                 return
             if "login.aspx" in url.lower():
-                # Wrong credentials show an inline error; a Cloudflare check
-                # page resolves on its own, so keep waiting for those.
+                # Wrong credentials show an inline error; a bot-check page
+                # resolves on its own, so keep waiting.
                 if ("incorrect" in low or "invalid" in low) and "password" in low:
                     raise ClubError(
                         "the club scheduler rejected that username or password") from None
@@ -152,9 +150,9 @@ class ClubSession:
         await self._login()
 
     async def _stop_browser(self):
-        """Tear the old browser down before re-login: _login() replaces
-        _pw/_browser/_ctx/_page, and without this every session loss on a
-        long kiosk day would leak a browser process."""
+        """Tear down the old browser before re-login: _login() replaces all
+        handles, and skipping this leaks a browser process per session
+        loss."""
         try:
             if self._page:
                 await self._page.close()
@@ -218,7 +216,8 @@ class ClubSession:
     # ---- data --------------------------------------------------------------
 
     def fetch_day(self, day: date | None = None):
-        """Today's court bookings + ball-machine intervals. Read-only."""
+        """One day's court bookings, ball-machine intervals and per-minute
+        availability. Read-only."""
         day = day or date.today()
         day_str = f"{day.month}/{day.day}/{day.year}"
         site_id = self.cfg["lcrac"]["site_id"]
@@ -237,10 +236,10 @@ class ClubSession:
                     "host_name": b.get("HostName") or "",
                 })
 
-        # Ball machines are "providers"; their BookingDetails give the times a
-        # club machine is out. The availability API does not tag bookings with
-        # a service name, so machine use is detected by overlapping a court
-        # booking with a machine interval (see server.py).
+        # Ball machines are schedulable "providers"; their BookingDetails
+        # give the times a club machine is out. Bookings carry no service
+        # tag, so machine use is detected by overlap with a court booking
+        # (see server.py).
         machines = []
         prov_ids = self.cfg.get("machine_provider_ids") or []
         if prov_ids:
@@ -253,12 +252,12 @@ class ClubSession:
                         machines.append([b.get("FromMinutes"), b.get("ToMinutes")])
             except ClubError as e:
                 self.log(f"club: ball-machine lookup failed ({e}) - machine badges off this round")
-        # Per-minute availability: minutes the scheduler marks unavailable
-        # with no member booking are club blocks (lessons, programs,
-        # maintenance). AvailabilityInfo carries no reason field - just the
-        # flag - so the board labels these "Blocked". Capture contiguous
-        # false runs plus the operating window (first..last available
-        # minute) so time outside club hours stays blank, not "Blocked".
+        # Per-minute availability: minutes marked unavailable with no
+        # member booking are club blocks (lessons, programs, maintenance);
+        # the source gives no reason, so the board labels them "Blocked".
+        # Contiguous false runs plus the operating window (first..last
+        # available minute) are returned so time outside club hours stays
+        # blank.
         availability = []
         for x in (d.get("Value") or []):
             flags = [False] * 1440
@@ -299,7 +298,7 @@ class ClubSession:
 
         The availability API only exposes a truncated host name ("Doe, J.");
         HostId + this directory call recover the full name ("Jane Doe") -
-        for ANY member, not just the signed-in account's contacts.
+        for any member, not only the signed-in account's contacts.
 
         Cache rules: successes are cached (persistent NameCache when the
         server provides one, otherwise memory); failures are NEVER cached,
