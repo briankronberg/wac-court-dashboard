@@ -7,7 +7,9 @@
    screen) and renders a vertical
    time grid - one column per court (left to right, config order), time
    flowing top to bottom in 30-minute rows. Earlier/Now/Later buttons shift
-   the window client-side; scrolling never refetches. */
+   the window client-side; scrolling never refetches. A day-navigation
+   control (prev/next) moves the grid one day at a time; Now returns to
+   today's date and time. */
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -20,6 +22,40 @@ let statusTimer = null;
    clicking Earlier/Later turns it off until Now is pressed again. */
 let view = { start: null };
 let follow = true;
+
+/* ---- day navigation ----
+   The grid shows one day; the prev/next control moves one day at a time
+   (server range: +/-1 year). viewDate=null means "follow today". Past days
+   are immutable server-side; future days refetch at most every 15 minutes.
+   While a day is being fetched the server reports loading=true and the
+   page polls every 3 s until the board arrives. */
+const DAY_RANGE = 365;
+let viewDate = null;   // "YYYY-MM-DD" or null (= today)
+
+function localIso(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+         "-" + String(d.getDate()).padStart(2, "0");
+}
+function todayIso() { return localIso(new Date()); }
+function parseIso(iso) {
+  const p = iso.split("-").map(Number);
+  return new Date(p[0], p[1] - 1, p[2], 12, 0, 0);  // noon: DST-safe
+}
+function dayOffset(d) {
+  return Math.round((d - parseIso(todayIso())) / 86400000);
+}
+function fmtDayLabel(iso) {
+  const d = parseIso(iso);
+  const base = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  return d.getFullYear() !== new Date().getFullYear() ? base + ", " + d.getFullYear() : base;
+}
+function shiftDay(delta) {
+  const cur = parseIso(viewDate || todayIso());
+  const target = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + delta, 12);
+  if (Math.abs(dayOffset(target)) > DAY_RANGE) return;
+  viewDate = localIso(target);
+  fetchBoard();
+}
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -155,7 +191,21 @@ function renderBoard(data) {
   const vStart = view.start, vEnd = vStart + vh;
   const pct = (m) => ((m - vStart) / vh) * 100;
 
-  $("#range-label").textContent = fmtMin(vStart) + " \u2013 " + fmtMin(vEnd);
+  // Day label + navigation state (the label shows the day ON SCREEN).
+  const dayLab = $("#day-label");
+  if (dayLab && data.date) {
+    dayLab.textContent = fmtDayLabel(data.date);
+    dayLab.classList.toggle("off", !data.is_today);
+  }
+  const off = dayOffset(parseIso(data.date || todayIso()));
+  const dPrev = $("#btn-day-prev"), dNext = $("#btn-day-next");
+  if (dPrev) dPrev.disabled = off <= -DAY_RANGE;
+  if (dNext) dNext.disabled = off >= DAY_RANGE;
+
+  const rangeTxt = fmtMin(vStart) + " \u2013 " + fmtMin(vEnd);
+  $("#range-label").textContent = data.is_today
+    ? rangeTxt
+    : fmtDayLabel(data.date) + " \u00B7 " + rangeTxt;
   $("#btn-earlier").disabled = vStart <= data.day_start_min;
   $("#btn-later").disabled = vStart >= data.day_end_min - vh;
 
@@ -282,28 +332,40 @@ function renderBlock(b, vStart, vEnd, pct) {
   return el;
 }
 
-/* Banner policy: critical problems only. A source blip is NOT critical - the
-   server retries every minute and recovers on its own, so transient errors
-   stay out of the banner. The board counts as broken only when its data has
-   gone stale (no good refresh for STALE_MIN minutes); that is when whoever
-   is watching the screen needs to know. The failing source(s), if any, are
-   listed under the staleness notice so the front desk can report them. */
+/* Banner policy: critical problems only. TODAY: a source blip is NOT
+   critical - the server retries every minute and recovers on its own, so
+   transient errors stay out of the banner; today's board counts as broken
+   only when its data has gone stale (no good refresh for STALE_MIN
+   minutes). OTHER DAYS: the board was fetched on demand, so a failed fetch
+   for that day IS the critical case and is shown immediately. */
 const STALE_MIN = 15;
 function renderErrors(errors, data) {
   const el = $("#banner");
-  let ageMin = null;
-  if (data && data.last_refresh) {
-    const p = String(data.last_refresh).split(":").map(Number);
-    if (!p.some(isNaN)) {
-      ageMin = (Date.now() - new Date().setHours(p[0] || 0, p[1] || 0, p[2] || 0)) / 60000;
+  const msgs = [];
+  if (data && data.is_today) {
+    // Today: the stale rule - only a board with no good refresh for more
+    // than STALE_MIN minutes is a critical problem; blips stay silent.
+    let ageMin = null;
+    if (data.last_refresh) {
+      const p = String(data.last_refresh).split(":").map(Number);
+      if (!p.some(isNaN)) {
+        ageMin = (Date.now() - new Date().setHours(p[0] || 0, p[1] || 0, p[2] || 0)) / 60000;
+      }
     }
-  }
-  if (ageMin != null && ageMin > STALE_MIN) {
-    const msgs = ["Board data is stale (last good update " + data.last_refresh +
-      "); the server is retrying every minute."];
+    if (ageMin != null && ageMin > STALE_MIN) {
+      msgs.push("Board data is stale (last good update " + data.last_refresh +
+        "); the server is retrying every minute.");
+      if (errors.lcrac) msgs.push("Club scheduler: " + errors.lcrac);
+      if (errors.shc) msgs.push("WAC+ leagues: " + errors.shc);
+      if (errors.board) msgs.push("Dashboard: " + errors.board);
+    }
+  } else {
+    // Another day: only a failed fetch for THAT day is worth showing.
     if (errors.lcrac) msgs.push("Club scheduler: " + errors.lcrac);
     if (errors.shc) msgs.push("WAC+ leagues: " + errors.shc);
     if (errors.board) msgs.push("Dashboard: " + errors.board);
+  }
+  if (msgs.length) {
     el.classList.remove("hidden");
     el.innerHTML = msgs.map(escapeHtml).join("<br>");
   } else {
@@ -312,13 +374,22 @@ function renderErrors(errors, data) {
 }
 
 async function fetchBoard() {
+  const q = viewDate ? "?date=" + viewDate : "";
   try {
-    const r = await api("/api/board");
+    const r = await api("/api/board" + q);
     if (r.ready && r.board) {
       lastBoard = r.board;
       show("board");
+      $("#day-loading").classList.add("hidden");
       renderBoard(r.board);
       $("#conn-error").classList.add("hidden");
+      startBoardPolling();
+    } else if (r.ready && r.loading) {
+      // That day is being fetched in the background - poll faster.
+      $("#day-loading").classList.remove("hidden");
+      $("#day-loading-text").textContent = "Loading " +
+        fmtDayLabel(r.date || viewDate || todayIso()) + "...";
+      startBoardPolling(3000);
     }
   } catch (e) {
     $("#conn-error").classList.remove("hidden");
@@ -365,9 +436,10 @@ function startStatusPolling() {
 function stopStatusPolling() {
   if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
 }
-function startBoardPolling() {
+function startBoardPolling(ms) {
   stopBoardPolling();
-  boardTimer = setInterval(fetchBoard, 60000); // server: 5 min cadence, every minute while a source is failing
+  // Normal: 60 s. While a navigated-to day is still loading server-side, 3 s.
+  boardTimer = setInterval(fetchBoard, ms || 60000);
 }
 function stopBoardPolling() {
   if (boardTimer) { clearInterval(boardTimer); boardTimer = null; }
@@ -377,8 +449,14 @@ function stopBoardPolling() {
 
 function init() {
   const tickClock = () => {
-    $("#clock").textContent =
-      new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const d = new Date();
+    // Time big; the date (which day the header is on) slightly smaller so
+    // the topbar stays one line even with the day-navigation controls.
+    $("#clock").innerHTML =
+      escapeHtml(d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) +
+      ' <span class="clock-date">\u00B7 ' +
+      escapeHtml(d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })) +
+      "</span>";
   };
   tickClock();
   setInterval(tickClock, 1000);
@@ -429,10 +507,13 @@ function init() {
     renderBoard(lastBoard);
   });
   $("#btn-now").addEventListener("click", () => {
-    if (!lastBoard) return;
+    viewDate = null;  // back to today - date AND time
     follow = true;
-    view.start = defaultStart(lastBoard);
-    renderBoard(lastBoard);
+    if (lastBoard && lastBoard.is_today) {
+      view.start = defaultStart(lastBoard);
+      renderBoard(lastBoard);
+    }
+    fetchBoard();  // today's board is cached server-side - arrives at once
   });
 
   fsApply(fsCurrent());
@@ -441,6 +522,10 @@ function init() {
 
   $("#btn-view-down").addEventListener("click", () => viewLenApply(viewTotal(lastBoard || {}) - VL_STEP));
   $("#btn-view-up").addEventListener("click", () => viewLenApply(viewTotal(lastBoard || {}) + VL_STEP));
+
+  $("#btn-day-prev").addEventListener("click", () => shiftDay(-1));
+  $("#btn-day-next").addEventListener("click", () => shiftDay(+1));
+  $("#day-label").textContent = fmtDayLabel(todayIso());
 
   $("#btn-refresh").addEventListener("click", async () => {
     const btn = $("#btn-refresh");
@@ -467,6 +552,8 @@ function init() {
     lastBoard = null;
     view = { start: null };
     follow = true;
+    viewDate = null;
+    $("#day-loading").classList.add("hidden");
     show("login");
   });
 

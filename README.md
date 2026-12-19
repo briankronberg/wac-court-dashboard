@@ -12,9 +12,15 @@ league matches on one screen, updated automatically through the day.
 - Blocked time (lessons, programs, maintenance) and open slots are marked
 - A current-time line, with scroll back and forth through the day
 - Updates every 5 minutes, plus a manual Refresh button
-- Table font size adjustable from 80% to 300% for viewing distance; the
+- Table font size adjustable from 80% to 300% for viewing distance; the
   grid always fits the screen - no scrollbars at any size
 - View length adjustable from 1 to 6 hours; the choice is remembered
+- Step one day back or forward with the date control — past days are cached,
+  the grid always shows which day it is on
+- Full player names on every booking, looked up for everyone (not just your
+  contacts), cached on the machine, and refreshed daily
+- The header shows the current time and date; the **Now** button returns the
+  grid to today
 - Read-only by design — it never books, cancels or changes anything
 - Runs entirely on the front-desk machine; sign-in credentials are held in
   memory only and never written to disk
@@ -42,7 +48,7 @@ Nothing else is installed, and nothing runs at boot.
 
 1. Double-click **start.bat** (or the **WAC Court Dashboard** desktop
    shortcut it creates on first run) — the server starts (hidden) and the
-   board opens fullscreen in Edge.
+   board opens maximized in Edge.
 2. On the sign-in page, enter the club-scheduler username and password.
    Signing in takes about 10–30 seconds.
 3. The board loads and keeps itself current all day. Your browser's password
@@ -50,6 +56,11 @@ Nothing else is installed, and nothing runs at boot.
    the club's call.
 4. At the end of the day press **Sign out** (or stop the server) — this
    clears the credentials from memory.
+
+**Multiple monitors?** The board launches maximized. To have it reopen on
+the monitor it was last used on, turn on **Settings → System → Display →
+Multiple displays → Remember window locations based on monitor connection**
+(one time, per Windows user).
 
 ## Uninstall
 

@@ -120,9 +120,9 @@ class ShcClient:
                 if isinstance(c, dict):
                     yield c
 
-    def fetch_today(self, today: date | None = None):
-        """All league matches for `today` (default: now), with pairings + courts."""
-        today = today or date.today()
+    def fetch_day(self, day: date | None = None):
+        """All league matches for `day` (default: now), with pairings + courts."""
+        day = day or date.today()
         fc = self.cfg["fitness_center_id"]
         dept = self.cfg["department"]
         resp = self._get(
@@ -146,7 +146,7 @@ class ShcClient:
                         continue
                     start = _parse_local(sess.get("SessionStartDateTime"))
                     end = _parse_local(sess.get("SessionEndDateTime"))
-                    if not start or start.date() != today:
+                    if not start or start.date() != day:
                         continue
                     cal = sess.get("CalendarEventId")
                     desc = court = None

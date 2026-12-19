@@ -16,11 +16,12 @@ expiry re-logins automatically; a source failure keeps the last good board
 on screen (red banner) and retries every minute instead of the normal
 5-minute cadence.
 
-The board payload carries ALL of today's blocks (member + league) for the
-full club day, in config court order, plus day_start_min / day_end_min.
-The client owns the visible view window (default: now-30m .. now+150m) and
-renders the vertical time grid itself; scrolling earlier/later never
-refetches. Port can be overridden with the WAC_DASH_PORT env var.
+The board payload carries ALL of a day's blocks (member + league) for the
+full club day, in config court order, plus day_start_min / day_end_min and
+the day's date. The client owns the visible view window and the day it
+shows: today by default, with a day-navigation control moving one day at
+a time (past days are cached and immutable; future days refetch at most
+every 15 minutes). Port can be overridden with the WAC_DASH_PORT env var.
 """
 from __future__ import annotations
 
@@ -30,7 +31,8 @@ import os
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 
@@ -39,6 +41,7 @@ sys.path.insert(0, HERE)
 
 import club          # noqa: E402
 import leagues       # noqa: E402
+from names import NameCache  # noqa: E402
 
 
 def load_cfg() -> dict:
@@ -63,6 +66,12 @@ def logmsg(s) -> None:
     print(time.strftime("[%H:%M:%S] ") + str(s), flush=True)
 
 
+# Persistent member-name cache (host_id -> full name). Successes only;
+# failures retry on the next refresh; re-resolved in the background at most
+# once per day. The file is a convenience - a cold start just costs lookups.
+NAME_CACHE = NameCache(os.path.join(HERE, "cache", "names.json"), log=logmsg)
+
+
 # ---------------------------------------------------------------------------
 # Shared state - memory only. Credentials never leave this process.
 # ---------------------------------------------------------------------------
@@ -79,6 +88,8 @@ class State:
         self.last_refresh = None    # "HH:MM:SS"
         self.refreshing = False
         self.pending_creds = None   # creds for auto-retry after a network-failed sign-in (memory only)
+        self.boards = {}            # date iso -> {"board","errors","last_refresh","fetched","loading"}
+        self.name_refreshing = False
 
 
 STATE = State()
@@ -147,9 +158,9 @@ def mk_block(kind: str, start, end, names: str, league=None,
             "league": league, "machine": machine}
 
 
-def build_board(now: datetime, bookings, machine_intervals, league_matches,
+def build_board(day, bookings, machine_intervals, league_matches,
                 availability=None) -> dict:
-    """Full-day board payload: ALL of today's blocks, no view window.
+    """Full-day board payload: ALL of the day's blocks, no view window.
 
     The client owns the visible window and slices this payload itself, so
     scrolling earlier/later never refetches. Blocks are kept in full
@@ -247,7 +258,9 @@ def build_board(now: datetime, bookings, machine_intervals, league_matches,
 
     w = CFG.get("window", {})
     return {
-        "generated": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "date": day.isoformat(),
+        "is_today": day == date.today(),
         "day_start_min": day_start,
         "day_end_min": day_end,
         "view_defaults": {
@@ -261,45 +274,120 @@ def build_board(now: datetime, bookings, machine_intervals, league_matches,
     }
 
 
-def do_refresh() -> None:
-    now = datetime.now()
+RANGE_DAYS = 365          # day-navigation bounds (the scheduler API itself
+                          # accepts dates years in both directions)
+NON_TODAY_TTL = 15 * 60   # seconds; non-today boards refetch at most this often
+
+
+def today_iso() -> str:
+    return date.today().isoformat()
+
+
+def _entry(iso: str) -> dict:
+    """The boards-dict slot for a date (created on first touch)."""
+    return STATE.boards.setdefault(iso, {
+        "board": None, "errors": {}, "last_refresh": None,
+        "fetched": None, "loading": False,
+    })
+
+
+def _mirror_today(iso: str, entry: dict) -> None:
+    """Keep the legacy STATE.board/errors/last_refresh in sync with today's
+    entry (they feed /api/status and the refresh loop's fast-retry check)."""
+    if iso == today_iso():
+        STATE.board = entry["board"]
+        STATE.errors = dict(entry["errors"])
+        STATE.last_refresh = entry["last_refresh"]
+
+
+def _fetch_day(day):
+    """Pull one day from both sources. Returns (data, errors); a failed
+    source yields its error message, the other's data still counts."""
     errors = {}
-    bookings, machines, availability = [], [], []
+    bookings, machines, availability, matches = [], [], [], []
     if STATE.club:
         try:
-            d = STATE.club.fetch_day(now.date())
+            d = STATE.club.fetch_day(day)
             bookings, machines = d["bookings"], d["machine_intervals"]
             availability = d.get("availability") or []
         except Exception as e:
             errors["lcrac"] = str(e)
-            logmsg(f"LCRAC refresh failed: {e}")
-    matches = []
+            logmsg(f"LCRAC refresh failed ({day}): {e}")
     if STATE.shc:
         try:
-            matches = STATE.shc.fetch_today(now.date())
-            logmsg(f"WAC+: {len(matches)} league matches today")
+            matches = STATE.shc.fetch_day(day)
+            logmsg(f"WAC+: {len(matches)} league matches on {day}")
         except Exception as e:
             errors["shc"] = str(e)
-            logmsg(f"WAC+ refresh failed: {e}")
-    if errors and STATE.board is not None:
+            logmsg(f"WAC+ refresh failed ({day}): {e}")
+    return bookings, machines, availability, matches, errors
+
+
+def do_refresh(day=None) -> None:
+    day = day or date.today()
+    iso = day.isoformat()
+    bookings, machines, availability, matches, errors = _fetch_day(day)
+    entry = _entry(iso)
+    if errors and entry["board"] is not None:
         # A source failed: keep the last good board on screen (the red
         # banner explains; refresh_loop retries every minute) instead of
         # overwriting the display with an empty board.
         with STATE.lock:
-            STATE.errors = errors
-            STATE.board["errors"] = dict(errors)
+            entry["errors"] = dict(errors)
+            entry["board"]["errors"] = dict(errors)
+            entry["loading"] = False
+            _mirror_today(iso, entry)
         logmsg("refresh incomplete - keeping last good board; fast retries active")
         return
     try:
-        board = build_board(now, bookings, machines, matches, availability)
+        board = build_board(day, bookings, machines, matches, availability)
         with STATE.lock:
-            STATE.board = board
-            STATE.errors = errors
-            STATE.last_refresh = time.strftime("%H:%M:%S")
+            entry["board"] = board
+            entry["errors"] = errors
+            entry["last_refresh"] = time.strftime("%H:%M:%S")
+            entry["fetched"] = time.time()
+            entry["loading"] = False
+            _mirror_today(iso, entry)
     except Exception as e:
-        logmsg(f"board build failed: {e}")
+        logmsg(f"board build failed ({day}): {e}")
         with STATE.lock:
-            STATE.errors["board"] = str(e)
+            entry["errors"]["board"] = str(e)
+            entry["loading"] = False
+            _mirror_today(iso, entry)
+
+
+def _day_worker(day) -> None:
+    """Background fetch for a navigated-to day (one at a time per date)."""
+    try:
+        do_refresh(day)
+    except Exception as e:
+        logmsg(f"day fetch failed ({day}): {e}")
+        with STATE.lock:
+            _entry(day.isoformat())["loading"] = False
+
+
+def _maybe_refresh_names() -> None:
+    """Once-per-day background pass over the cached member names, so names
+    stay fresh and previously-failed lookups get another chance. On-demand
+    lookups cover everyone else in the meantime."""
+    if not NAME_CACHE.needs_daily_refresh():
+        return
+    with STATE.lock:
+        if STATE.name_refreshing or not STATE.club:
+            return
+        STATE.name_refreshing = True
+    sess = STATE.club
+
+    def _work():
+        try:
+            sess.refresh_all_names()
+        except Exception as e:
+            logmsg(f"daily name refresh failed: {e}")
+        finally:
+            with STATE.lock:
+                STATE.name_refreshing = False
+
+    threading.Thread(target=_work, name="names-daily", daemon=True).start()
 
 
 def refresh_loop() -> None:
@@ -323,6 +411,7 @@ def refresh_loop() -> None:
         try:
             if act == "refresh":
                 do_refresh()
+                _maybe_refresh_names()
             else:
                 with STATE.lock:
                     creds = dict(STATE.pending_creds or {})
@@ -338,7 +427,7 @@ def refresh_loop() -> None:
 
 def _login_worker(creds: dict) -> None:
     try:
-        sess = club.ClubSession(CFG, log=logmsg)
+        sess = club.ClubSession(CFG, log=logmsg, name_cache=NAME_CACHE)
         sess.start(creds["lcrac_user"], creds["lcrac_pass"])
         with STATE.lock:
             STATE.club = sess
@@ -401,6 +490,7 @@ def handle_logout() -> None:
         sess = STATE.club
         STATE.club = STATE.shc = None
         STATE.board = None
+        STATE.boards = {}
         STATE.phase = "logged_out"
         STATE.message = ""
         STATE.errors = {}
@@ -418,7 +508,7 @@ def handle_logout() -> None:
 # ---------------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WACCourtDash/1.1"
+    server_version = "WACCourtDash/1.2"
 
     def _send(self, code: int, ctype: str, body: bytes) -> None:
         self.send_response(code)
@@ -460,13 +550,51 @@ class Handler(BaseHTTPRequestHandler):
                     "sources": {"lcrac": bool(STATE.club), "shc": bool(STATE.shc)},
                 })
         if path == "/api/board":
-            with STATE.lock:
-                return self._json(200, {
-                    "ready": STATE.phase == "ready",
-                    "phase": STATE.phase,
-                    "board": STATE.board,
-                })
+            return self._handle_board()
         self._send(404, "text/plain; charset=utf-8", b"not found")
+
+    def _handle_board(self):
+        """Board for a date: ?date=YYYY-MM-DD (default: today).
+
+        Today is kept fresh by the refresh loop. Other days are fetched on
+        demand in the background (the client shows a loading state): past
+        days are immutable and served from cache forever; future days
+        refetch at most every NON_TODAY_TTL seconds.
+        """
+        qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        arg = (qs.get("date") or [""])[0].strip()
+        today = date.today()
+        if arg:
+            try:
+                day = date.fromisoformat(arg)
+            except ValueError:
+                return self._json(400, {"error": "invalid date (use YYYY-MM-DD)"})
+            if abs((day - today).days) > RANGE_DAYS:
+                return self._json(400, {"error": f"date out of range (+/-{RANGE_DAYS} days)"})
+        else:
+            day = today
+        iso = day.isoformat()
+        with STATE.lock:
+            if STATE.phase != "ready":
+                return self._json(200, {"ready": False, "phase": STATE.phase,
+                                        "board": None, "date": iso})
+            entry = STATE.boards.get(iso)
+            have = bool(entry and entry["board"])
+            loading = bool(entry and entry["loading"])
+            stale = False
+            if have and iso != today.isoformat() and not loading and day > today:
+                stale = time.time() - (entry.get("fetched") or 0) > NON_TODAY_TTL
+            if not have and not loading:
+                entry = _entry(iso)
+                entry["loading"] = True
+                threading.Thread(target=_day_worker, args=(day,), daemon=True).start()
+                loading = True
+            return self._json(200, {
+                "ready": True, "phase": STATE.phase,
+                "loading": loading,
+                "board": entry["board"] if entry else None,
+                "date": iso, "is_today": iso == today.isoformat(),
+            })
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]

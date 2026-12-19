@@ -59,9 +59,10 @@ class ClubSession:
     loop affinity.
     """
 
-    def __init__(self, cfg: dict, log=print):
+    def __init__(self, cfg: dict, log=print, name_cache=None):
         self.cfg = cfg
         self.log = log
+        self._cache = name_cache  # optional names.NameCache (persistent)
         self._loop = None
         self._thread = None
         self._pw = None
@@ -281,38 +282,83 @@ class ClubSession:
         return {"bookings": bookings, "machine_intervals": machines,
                 "availability": availability}
 
+    def _fetch_name(self, hid):
+        """One directory lookup: host id -> full name ("" when unavailable)."""
+        d = self.api("GetMemberOlsOverviewAll", {"memId": hid})
+        v = d.get("Value")
+        if isinstance(v, dict) and isinstance(v.get("MemberInfo"), dict):
+            v = v["MemberInfo"]
+        if not isinstance(v, dict):
+            return ""
+        return (v.get("Name") or " ".join(
+            str(v.get(k) or "") for k in ("FirstName", "MiddleName", "LastName")
+        ).strip()) or ""
+
     def resolve_names(self, host_ids):
         """Full names for member-host IDs via GetMemberOlsOverviewAll.
 
         The availability API only exposes a truncated host name ("Doe, J.");
-        HostId + this directory call recover the full name ("Jane Doe").
-        Results are cached in memory only. Called lazily for the hosts seen
-        today, so a typical day costs a few dozen fast lookups.
+        HostId + this directory call recover the full name ("Jane Doe") -
+        for ANY member, not just the signed-in account's contacts.
+
+        Cache rules: successes are cached (persistent NameCache when the
+        server provides one, otherwise memory); failures are NEVER cached,
+        so a transient error retries on the next refresh instead of pinning
+        the truncated name on the board for the day.
         """
         out = {}
+        missing = []
         for hid in host_ids:
             if hid is None:
                 continue
-            if hid in self._names:
-                out[hid] = self._names[hid]
-                continue
+            cached = self._cache.get(hid) if self._cache else self._names.get(hid)
+            if cached:
+                out[hid] = cached
+            else:
+                missing.append(hid)
+        for hid in missing:
             try:
-                d = self.api("GetMemberOlsOverviewAll", {"memId": hid})
-                v = d.get("Value")
-                if isinstance(v, dict) and isinstance(v.get("MemberInfo"), dict):
-                    v = v["MemberInfo"]
-                name = ""
-                if isinstance(v, dict):
-                    name = v.get("Name") or " ".join(
-                        str(v.get(k) or "") for k in ("FirstName", "MiddleName", "LastName")
-                    ).strip()
-                self._names[hid] = name or None
-                out[hid] = name or None
+                name = self._fetch_name(hid)
             except ClubError as e:
-                self.log(f"club: name lookup failed for host {hid} ({e})")
+                self.log(f"club: name lookup failed for host {hid} ({e}) - will retry next refresh")
+                out[hid] = None
+                time.sleep(0.15)
+                continue
+            if name:
+                if self._cache:
+                    self._cache.set(hid, name)
+                else:
+                    self._names[hid] = name
+                out[hid] = name
+            else:
                 out[hid] = None
             time.sleep(0.15)
+        if self._cache:
+            self._cache.save()
         return out
+
+    def refresh_all_names(self):
+        """Daily background pass: re-resolve every cached host so names stay
+        fresh and previously-failed lookups get another chance."""
+        if not self._cache:
+            return
+        ids = list(self._cache.items().keys())
+        if not ids:
+            self._cache.mark_refreshed()
+            return
+        ok = 0
+        for hid in ids:
+            try:
+                name = self._fetch_name(hid)
+                if name:
+                    self._cache.set(hid, name)
+                    ok += 1
+            except ClubError as e:
+                self.log(f"club: daily name refresh skipped host {hid} ({e})")
+            time.sleep(0.15)
+        self._cache.mark_refreshed()
+        self._cache.save()
+        self.log(f"club: daily name refresh done ({ok}/{len(ids)} confirmed)")
 
     # ---- teardown ------------------------------------------------------------
 

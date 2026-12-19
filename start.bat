@@ -2,7 +2,9 @@
 rem ============================================================
 rem  WAC Lake Country Court Dashboard - start
 rem  Starts the local server (hidden) if it is not already
-rem  running, then opens the dashboard fullscreen in Edge.
+rem  running, then opens the dashboard maximized in Edge. Windows'
+rem  "Remember window locations" setting (Settings > System > Display >
+rem  Multiple displays) makes it reappear on the monitor it was last on.
 rem  Port must match "port" in config.json (default 8765).
 rem ============================================================
 cd /d "%~dp0"
@@ -39,11 +41,11 @@ pause
 exit /b 1
 
 :ready
-start "" msedge --app=http://127.0.0.1:%PORT% --start-fullscreen
+start "" msedge --app=http://127.0.0.1:%PORT% --start-maximized
 exit /b 0
 
 :already
-start "" msedge --app=http://127.0.0.1:%PORT% --start-fullscreen
+start "" msedge --app=http://127.0.0.1:%PORT% --start-maximized
 exit /b 0
 
 :nosetup

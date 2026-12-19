@@ -17,6 +17,11 @@
     </div>
     <div id="topbar-actions" class="topbar-actions hidden">
       <span id="clock" class="clock"></span>
+      <span id="day-controls" class="view-controls">
+        <button id="btn-day-prev" type="button" class="ghost" title="Previous day">&#9664;</button>
+        <span id="day-label" class="range-label" title="Day shown in the grid - the Now button returns to today">Mon Dec 14</span>
+        <button id="btn-day-next" type="button" class="ghost" title="Next day">&#9654;</button>
+      </span>
       <span id="view-controls" class="view-controls">
         <button id="btn-earlier" type="button" class="ghost" title="Show the earlier hour">&#8593; Earlier</button>
         <button id="btn-now" type="button" title="Jump back to the current time">Now</button>
@@ -86,6 +91,13 @@
               <div id="now-line" class="now-line"></div>
               <div id="now-chip" class="now-chip"></div>
             </div>
+          </div>
+        </div>
+        <!-- shown while a navigated-to day is being fetched server-side -->
+        <div id="day-loading" class="day-loading hidden">
+          <div class="day-loading-card">
+            <div class="spinner"></div>
+            <span id="day-loading-text">Loading...</span>
           </div>
         </div>
       </div>
